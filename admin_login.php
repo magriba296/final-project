@@ -1,10 +1,16 @@
 <?php
 session_start();
 
-// ✅ Database Connection
+// ✅ Redirect if admin already logged in
+if (isset($_SESSION['user_id']) && $_SESSION['role'] === 'admin') {
+    header("Location: admin_dashboard.php");
+    exit();
+}
+
+// ✅ Database connection
 $conn = new mysqli("localhost", "root", "", "hospital_db");
 if ($conn->connect_error) {
-    die("❌ Database connection failed: " . $conn->connect_error);
+    die("Database connection failed: " . $conn->connect_error);
 }
 
 $error = "";
@@ -14,202 +20,163 @@ if (isset($_POST['login'])) {
     $password = trim($_POST['password'] ?? '');
 
     if ($email === '' || $password === '') {
-        $error = "⚠️ Please enter your email and password.";
+        $error = "⚠️ Please fill in all fields.";
     } else {
-        // ✅ Use prepared statement for security
-        $stmt = $conn->prepare("SELECT id, username, password, role FROM users WHERE email = ?");
+        // ✅ Securely fetch admin record
+        $stmt = $conn->prepare("SELECT id, username, email, password, role FROM users WHERE email = ? AND role = 'admin' LIMIT 1");
         $stmt->bind_param("s", $email);
         $stmt->execute();
         $result = $stmt->get_result();
 
-        if ($result->num_rows === 1) {
+        if ($result && $result->num_rows === 1) {
             $user = $result->fetch_assoc();
 
-            // ✅ Verify password securely
+            // ✅ Verify hashed password
             if (password_verify($password, $user['password'])) {
+                // ✅ Set secure session variables
+                session_regenerate_id(true);
                 $_SESSION['user_id'] = $user['id'];
                 $_SESSION['username'] = $user['username'];
                 $_SESSION['role'] = $user['role'];
 
-                // ✅ Always redirect to admin dashboard
                 header("Location: admin_dashboard.php");
-                exit;
+                exit();
             } else {
-                $error = "❌ Invalid password.";
+                $error = "❌ Invalid password. Please try again.";
             }
         } else {
-            $error = "🚫 User not found.";
+            $error = "❌ No admin account found for that email.";
         }
-
         $stmt->close();
     }
 }
-$conn->close();
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<title>Admin Login | Hospital Management System</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Hospital Login</title>
+
 <style>
 * {
   margin: 0; padding: 0; box-sizing: border-box;
   font-family: 'Poppins', sans-serif;
-  transition: all 0.3s ease;
 }
 body {
+  background: linear-gradient(135deg, #74b9ff 0%, #0984e3 100%);
   display: flex;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
   height: 100vh;
-  background: linear-gradient(135deg, #0546a0, #70b7ff, #ffd0d0);
-  background-image: url('hospital image/hospital.png');
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
+  overflow: hidden;
 }
-
-/* Floating fade animation */
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(-20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.login-box {
-  width: 370px;
-  background: rgba(255,255,255,0.9);
-  padding: 35px 30px;
+.login-container {
+  background: #ffffff;
+  padding: 40px 35px;
   border-radius: 18px;
-  box-shadow: 0 8px 32px rgba(31, 38, 135, 0.37);
-  animation: fadeIn 1s ease forwards;
-}
-
-h2 {
+  box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+  width: 360px;
   text-align: center;
-  margin-bottom: 25px;
-  color: #0546a0;
-  font-size: 28px;
-  text-shadow: 0 0 10px #70b7ff;
+  transition: 0.3s;
 }
-
+.login-container:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(0,0,0,0.18);
+}
+.login-container h2 {
+  color: #0056b3;
+  margin-bottom: 20px;
+  font-size: 1.9rem;
+  font-weight: 700;
+}
 .input-group {
   margin-bottom: 18px;
-  position: relative;
+  text-align: left;
 }
-label {
-  font-size: 1rem;
-  color: #0546a0;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.input-group label {
+  font-weight: 600;
+  color: #333;
+  font-size: 0.95rem;
 }
-input {
+.input-group input {
   width: 100%;
-  padding: 12px 38px 12px 38px;
-  margin-top: 7px;
-  border: 1px solid #b3d1ff;
-  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 6px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
   outline: none;
-  background: #f7fbff;
-  font-size: 15px;
-  color: #222;
+  font-size: 1rem;
+  transition: all 0.25s ease-in-out;
 }
-input:focus {
-  box-shadow: 0 0 8px #70b7ff;
+.input-group input:focus {
+  border-color: #4f8cff;
+  box-shadow: 0 0 6px rgba(79,140,255,0.3);
 }
-.toggle-password {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 18px;
-  color: #70b7ff;
-}
-
 button {
   width: 100%;
-  background: linear-gradient(90deg, #0546a0 0%, #70b7ff 100%);
-  color: #fff;
-  padding: 13px;
+  background: linear-gradient(90deg, #4f8cff 0%, #0056b3 100%);
+  color: white;
   border: none;
-  border-radius: 10px;
-  font-weight: bold;
+  padding: 12px;
+  border-radius: 8px;
   cursor: pointer;
-  font-size: 17px;
-  letter-spacing: 1px;
-  box-shadow: 0 2px 8px rgba(112,183,255,0.15);
+  font-size: 1.05rem;
+  font-weight: bold;
+  transition: 0.3s ease;
 }
 button:hover {
-  background: linear-gradient(90deg, #70b7ff 0%, #0546a0 100%);
-  transform: scale(1.04);
-  box-shadow: 0 0 15px #70b7ff;
+  background: linear-gradient(90deg, #0056b3 0%, #003d80 100%);
 }
-
 .error {
-  color: #d8000c;
-  background: #ffd2d2;
-  border-left: 4px solid #ff4d4d;
-  padding: 10px 12px;
-  margin-bottom: 18px;
+  background: #ffe6e6;
+  color: #b30000;
+  padding: 10px;
   border-radius: 8px;
-  font-size: 1rem;
+  margin-bottom: 18px;
+  font-size: 0.95rem;
+  text-align: left;
 }
-
-footer {
-  text-align: center;
-  margin-top: 20px;
-  font-size: 0.8rem;
-  color: #0546a0;
+.footer {
+  margin-top: 15px;
+  font-size: 0.9rem;
+  color: #555;
+}
+@media (max-width: 400px) {
+  .login-container {
+    width: 90%;
+    padding: 30px 20px;
+  }
 }
 </style>
 </head>
 <body>
-<div class="login-box">
-  <h2>🏥 Hospital Login</h2>
+  <div class="login-container">
+    <h2><i class="fas fa-user-shield"></i> Admin Login</h2>
 
-  <?php if ($error): ?>
-    <div class="error"><?= htmlspecialchars($error) ?></div>
-  <?php endif; ?>
+    <?php if ($error): ?>
+      <div class="error"><?= htmlspecialchars($error) ?></div>
+    <?php endif; ?>
 
-  <form method="POST" action="">
-    <div class="input-group">
-      <label for="email">📧 Email</label>
-      <input type="email" id="email" name="email" placeholder="e.g. admin@hospital.com" required autocomplete="username">
+    <form method="POST" action="">
+      <div class="input-group">
+        <label for="email"><i class="fas fa-envelope"></i> Email</label>
+        <input type="email" name="email" id="email" placeholder="Enter your email" required>
+      </div>
+
+      <div class="input-group">
+        <label for="password"><i class="fas fa-lock"></i> Password</label>
+        <input type="password" name="password" id="password" placeholder="Enter your password" required>
+      </div>
+
+      <button type="submit" name="login"><i class="fas fa-sign-in-alt"></i> Login</button>
+    </form>
+
+    <div class="footer">
+      <p>© <?= date('Y') ?> Hospital Management System</p>
     </div>
-
-    <div class="input-group">
-      <label for="password">🔒 Password</label>
-      <input type="password" id="password" name="password" placeholder="Enter your password" required autocomplete="current-password">
-      <button type="button" class="toggle-password" onclick="togglePassword()" tabindex="-1">👁️</button>
-    </div>
-
-    <div style="text-align:right; margin-bottom:12px;">
-      <a href="#" style="color:#0546a0; text-decoration:underline; font-size:0.95rem;">Forgot Password?</a>
-    </div>
-
-    <button type="submit" name="login">Login</button>
-  </form>
-
-  <footer>© <?= date('Y') ?> Hospital Management System</footer>
-</div>
-
-<script>
-function togglePassword() {
-  const pwd = document.getElementById('password');
-  const btn = document.querySelector('.toggle-password');
-  if (pwd.type === 'password') {
-    pwd.type = 'text';
-    btn.textContent = '🙈';
-  } else {
-    pwd.type = 'password';
-    btn.textContent = '👁️';
-  }
-}
-</script>
+  </div>
 </body>
 </html>
